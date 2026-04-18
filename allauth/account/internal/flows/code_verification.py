@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import abc
 import time
-from typing import Any
+from typing import Any, TypeVar
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.base_user import AbstractBaseUser
 
 from allauth.account.internal.userkit import str_to_user_id, user_id_to_str
+
+T = TypeVar("T", bound="AbstractCodeVerificationProcess")
 
 
 class AbstractCodeVerificationProcess(abc.ABC):
@@ -15,7 +17,7 @@ class AbstractCodeVerificationProcess(abc.ABC):
         self,
         max_attempts: int,
         timeout: int,
-        state: dict,
+        state: dict[str, Any],
         user: AbstractBaseUser | None = None,
     ) -> None:
         self._user = user
@@ -36,7 +38,8 @@ class AbstractCodeVerificationProcess(abc.ABC):
 
     @property
     def code(self) -> str:
-        return self.state.get("code", "")
+        code_val: str = self.state.get("code", "")
+        return code_val
 
     @classmethod
     def initial_state(
@@ -67,14 +70,15 @@ class AbstractCodeVerificationProcess(abc.ABC):
         self.persist()
         return True
 
-    def abort_if_invalid(self):
+    def abort_if_invalid(self: T) -> T | None:
         if not self.is_valid():
             self.abort()
             return None
         return self
 
     def is_valid(self) -> bool:
-        return time.time() - self.state["at"] <= self.timeout
+        at: float = self.state["at"]
+        return time.time() - at <= self.timeout
 
     @abc.abstractmethod
     def persist(self) -> None: ...  # noqa: E704
@@ -86,10 +90,12 @@ class AbstractCodeVerificationProcess(abc.ABC):
     def abort(self) -> None: ...  # noqa: E704
 
     def is_resend_quota_reached(self, quota: int) -> bool:
-        return self.state["resend_count"] >= quota
+        resend_count: int = self.state["resend_count"]
+        return resend_count >= quota
 
     def is_change_quota_reached(self, quota: int) -> bool:
-        return self.state["change_count"] >= quota
+        change_count: int = self.state["change_count"]
+        return change_count >= quota
 
     def record_change(
         self, *, email: str | None = None, phone: str | None = None

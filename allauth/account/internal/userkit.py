@@ -37,7 +37,7 @@ def user_field(user: AbstractBaseUser, field, *args, commit=False):
         v = args[0]
         if v:
             v = v[0:max_length]
-        elif v is None and not field_meta.null:  # type:ignore[union-attr]
+        elif v is None and not field_meta.null:
             v = ""
         setattr(user, field, v)
         if commit:

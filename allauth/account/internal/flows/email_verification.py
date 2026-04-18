@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 from django.contrib import messages
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.http import HttpRequest, HttpResponse
@@ -13,7 +15,7 @@ from allauth.account.internal.flows.manage_email import (
     sync_user_email_address,
 )
 from allauth.account.internal.flows.signup import send_unknown_account_mail
-from allauth.account.models import EmailAddress, Login
+from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC, Login
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.core.internal import ratelimit
 from allauth.core.internal.httpkit import get_frontend_url
@@ -35,7 +37,7 @@ def verify_email_indirectly(
 
 
 def verify_email_and_resume(
-    request: HttpRequest, verification
+    request: HttpRequest, verification: EmailConfirmation | EmailConfirmationHMAC
 ) -> tuple[EmailAddress | None, HttpResponse | None]:
     email_address = verification.confirm(request)
     if not email_address:
@@ -91,7 +93,9 @@ def verify_email(request: HttpRequest, email_address: EmailAddress) -> bool:
     return True
 
 
-def get_email_verification_url(request: HttpRequest, emailconfirmation) -> str:
+def get_email_verification_url(
+    request: HttpRequest, emailconfirmation: EmailConfirmation | EmailConfirmationHMAC
+) -> str:
     """Constructs the email confirmation (activation) url.
 
     Note that if you have architected your system such that email
@@ -105,7 +109,9 @@ def get_email_verification_url(request: HttpRequest, emailconfirmation) -> str:
     return url
 
 
-def login_on_verification(request: HttpRequest, email_address) -> HttpResponse | None:
+def login_on_verification(
+    request: HttpRequest, email_address: EmailAddress
+) -> HttpResponse | None:
     """Simply logging in the user may become a security issue. If you
     do not take proper care (e.g. don't purge used email
     confirmations), a malicious person that got hold of the link
@@ -144,7 +150,7 @@ def login_on_verification(request: HttpRequest, email_address) -> HttpResponse |
         if stage:
             stage.abort()
         return None
-    return stage.exit()
+    return cast("HttpResponse | None", stage.exit())
 
 
 def consume_email_verification_rate_limit(
@@ -228,7 +234,7 @@ def send_verification_email_to_address(
     request: HttpRequest,
     address: EmailAddress,
     signup: bool = False,
-    process=None,
+    process: Any = None,
     skip_enumeration_mails: bool = False,
 ) -> bool:
     """
@@ -245,7 +251,8 @@ def send_verification_email_to_address(
                 user=address.user if address.user_id else None,
                 email=address.email,
             )
-            return process.did_send
+            did_send: bool = process.did_send
+            return did_send
 
     send = handle_verification_email_rate_limit(
         request,

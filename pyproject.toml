@@ -113,6 +113,14 @@ exclude = [
   "allauth/account/migrations/.*",
 ]
 
+[[tool.mypy.overrides]]
+module = "allauth.account.internal.flows.*"
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_any_generics = true
+warn_return_any = true
+disallow_untyped_calls = false
+
 [tool.django-stubs]
 django_settings_module = "tests.projects.regular.settings"
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, Iterable
+
 from urllib.parse import quote
 
 from django.contrib import messages
@@ -27,7 +29,7 @@ def perform_password_reset_login(
     phone: str | None = None,
     email: str | None = None,
 ) -> HttpResponse:
-    extra_data = {}
+    extra_data: dict[str, str] = {}
     if phone:
         extra_data["phone"] = phone
     elif email:
@@ -78,8 +80,8 @@ def get_reset_password_from_key_url(request: HttpRequest, key: str) -> str:
     url = get_frontend_url(request, "account_reset_password_from_key", key=key)
     if not url:
         # We intentionally accept an opaque `key` on the interface here, and not
-        # implementation details such as a separate `uidb36` and `key. Ideally,
-        # this should have done on `urls` level as well.
+        # implementation details such as a separate `uidb36` and
+        # `key. Ideally, this should have done on `urls` level as well.
         path = reverse(
             "account_reset_password_from_key", kwargs={"uidb36": "UID", "key": "KEY"}
         )
@@ -89,7 +91,10 @@ def get_reset_password_from_key_url(request: HttpRequest, key: str) -> str:
 
 
 def request_password_reset(
-    request: HttpRequest, email: str, users, token_generator
+    request: HttpRequest,
+    email: str,
+    users: Iterable[AbstractBaseUser],
+    token_generator: Any,
 ) -> None:
     from allauth.account.utils import user_pk_to_url_str, user_username
 
@@ -109,7 +114,7 @@ def request_password_reset(
         # `key. Ideally, this should have done on `urls` level as well.
         key = f"{uid}-{temp_key}"
         url = adapter.get_reset_password_from_key_url(key)
-        context = {
+        context: dict[str, Any] = {
             "user": user,
             "password_reset_url": url,
             "uid": uid,
