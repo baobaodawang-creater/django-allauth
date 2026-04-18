@@ -578,7 +578,7 @@ class DefaultAccountAdapter(BaseAdapter):
                     # Pick the first valid one
                     backend = b
             backend_path = f"{backend.__module__}.{backend.__class__.__name__}"
-            user.backend = backend_path  # type:ignore[attr-defined]
+            user.backend = backend_path
         django_login(request, user)  # type:ignore[arg-type]
 
     def logout(self, request: HttpRequest) -> None:

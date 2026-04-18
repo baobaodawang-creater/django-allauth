@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import time
+from typing import Any, cast
 
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -22,13 +24,14 @@ STATE_SESSION_KEY = "account_reauthentication_state"
 
 
 def reauthenticate_by_password(request: HttpRequest) -> None:
+    user = cast("AbstractBaseUser | None", request.user)
     record_authentication(
-        request, request.user, method="password", reauthenticated=True
+        request, user, method="password", reauthenticated=True
     )
 
 
 def stash_and_reauthenticate(
-    request: HttpRequest, state: dict, callback: str
+    request: HttpRequest, state: dict[str, Any], callback: str
 ) -> HttpResponseRedirect:
     request.session[STATE_SESSION_KEY] = {
         "state": state,
@@ -52,7 +55,7 @@ def resume_request(request: HttpRequest) -> HttpResponseRedirect | None:
     state = request.session.pop(STATE_SESSION_KEY, None)
     if state and "callback" in state:
         callback = import_callable(state["callback"])
-        return callback(request, state["state"])
+        return cast("HttpResponseRedirect | None", callback(request, state["state"]))
 
     url = get_next_redirect_url(request, REDIRECT_FIELD_NAME)
     if not url:
@@ -61,7 +64,10 @@ def resume_request(request: HttpRequest) -> HttpResponseRedirect | None:
         suspended_request = deserialize_request(state["request"], request)
         if suspended_request.path == url:
             resolved = script_aware_resolve(suspended_request.path)
-            return resolved.func(suspended_request, *resolved.args, **resolved.kwargs)
+            return cast(
+                "HttpResponseRedirect | None",
+                resolved.func(suspended_request, *resolved.args, **resolved.kwargs),
+            )
     return HttpResponseRedirect(url)
 
 
@@ -74,26 +80,21 @@ def did_recently_authenticate(request: HttpRequest) -> bool:
     if request.user.is_anonymous:
         return False
     if not get_reauthentication_flows(request.user):
-        # TODO: This user only has social accounts attached. Now, ideally, you
-        # would want to reauthenticate over at the social account provider. For
-        # now, this is not implemented. Although definitely suboptimal, this
-        # method is currently used for reauthentication checks over at MFA, and,
-        # users that delegate the security of their account to an external
-        # provider like Google typically use MFA over there anyway.
         return True
     methods = get_authentication_records(request)
     if not methods:
         return False
-    authenticated_at = methods[-1]["at"]
-    return time.time() - authenticated_at < app_settings.REAUTHENTICATION_TIMEOUT
+    authenticated_at: float = methods[-1]["at"]
+    timeout: int = app_settings.REAUTHENTICATION_TIMEOUT
+    return time.time() - authenticated_at < timeout
 
 
-def get_reauthentication_flows(user: AbstractBaseUser) -> list[dict]:
-    ret: list[dict] = []
+def get_reauthentication_flows(user: AbstractBaseUser) -> list[dict[str, Any]]:
+    ret: list[dict[str, Any]] = []
     if not user.is_authenticated:
         return ret
     if user.has_usable_password():
-        entry = {
+        entry: dict[str, Any] = {
             "id": "reauthenticate",
         }
         ret.append(entry)
@@ -101,7 +102,7 @@ def get_reauthentication_flows(user: AbstractBaseUser) -> list[dict]:
         from allauth.mfa.models import Authenticator
         from allauth.mfa.utils import is_mfa_enabled
 
-        types = []
+        types: list[Any] = []
         for typ in Authenticator.Type:
             if is_mfa_enabled(user, types=[typ]):
                 types.append(typ)

@@ -117,15 +117,18 @@ class ConfirmLoginCodeView(APIView):
         return super().dispatch(request, *args, **kwargs)
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        assert self.process is not None
         response = self.process.finish(None)
         return AuthenticationResponse.from_response(request, response)
 
     def get_input_kwargs(self) -> dict:
+        assert self.process is not None
         kwargs = super().get_input_kwargs()
         kwargs["code"] = self.process.code
         return kwargs
 
     def handle_invalid_input(self, input) -> ErrorResponse:
+        assert self.process is not None
         self.process.record_invalid_attempt()
         return super().handle_invalid_input(input)
 

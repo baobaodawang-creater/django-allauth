@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional, cast
 
 from django.contrib import messages
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -31,7 +31,9 @@ def verify_phone_indirectly(
 
 
 class PhoneVerificationProcess(AbstractCodeVerificationProcess):
-    def __init__(self, user: AbstractBaseUser, state) -> None:
+    def __init__(
+        self, user: AbstractBaseUser, state: dict[str, Any]
+    ) -> None:
         super().__init__(
             user=user,
             state=state,
@@ -41,7 +43,8 @@ class PhoneVerificationProcess(AbstractCodeVerificationProcess):
 
     @property
     def phone(self) -> str:
-        return self.state["phone"]
+        phone_val: str = self.state["phone"]
+        return phone_val
 
     def send(self, skip_enumeration_sms: bool = False) -> None:
         ratelimit.consume(
@@ -97,7 +100,7 @@ class PhoneVerificationProcess(AbstractCodeVerificationProcess):
 
 
 class PhoneVerificationStageProcess(PhoneVerificationProcess):
-    def __init__(self, stage) -> None:
+    def __init__(self, stage: Any) -> None:
         self.stage = stage
         super().__init__(user=stage.login.user, state=stage.state)
 
@@ -108,7 +111,7 @@ class PhoneVerificationStageProcess(PhoneVerificationProcess):
         stash_login(self.stage.request, self.stage.login)
 
     @classmethod
-    def initiate(cls, *, stage, phone: str) -> PhoneVerificationStageProcess:
+    def initiate(cls, *, stage: Any, phone: str) -> PhoneVerificationStageProcess:
         stage.state.update(cls.initial_state(user=stage.login.user, phone=phone))
         process = PhoneVerificationStageProcess(stage=stage)
         process.state["signup"] = stage.login.signup
@@ -116,12 +119,12 @@ class PhoneVerificationStageProcess(PhoneVerificationProcess):
         return process
 
     @classmethod
-    def resume(cls, stage) -> Optional["PhoneVerificationStageProcess"]:
+    def resume(cls, stage: Any) -> Optional["PhoneVerificationStageProcess"]:
         state = stage.state
         if not state:
             return None
         process = PhoneVerificationStageProcess(stage)
-        return process.abort_if_invalid()
+        return cast("Optional[PhoneVerificationStageProcess]", process.abort_if_invalid())
 
     def change_to(self, phone: str, account_already_exists: bool) -> None:
         self.state["account_already_exists"] = account_already_exists
@@ -158,7 +161,7 @@ class PhoneVerificationStageProcess(PhoneVerificationProcess):
 
 
 class ChangePhoneVerificationProcess(PhoneVerificationProcess):
-    def __init__(self, request: HttpRequest, state: dict) -> None:
+    def __init__(self, request: HttpRequest, state: dict[str, Any]) -> None:
         self.request = request
         super().__init__(
             user=authenticated_user(request),
@@ -193,7 +196,7 @@ class ChangePhoneVerificationProcess(PhoneVerificationProcess):
         if not state:
             return None
         process = ChangePhoneVerificationProcess(request, state=state)
-        return process.abort_if_invalid()
+        return cast("Optional[ChangePhoneVerificationProcess]", process.abort_if_invalid())
 
 
 def phone_already_exists(

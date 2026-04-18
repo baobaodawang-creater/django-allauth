@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from django.contrib import messages
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.http import HttpRequest
@@ -56,7 +58,7 @@ def delete_email(request: HttpRequest, email_address: EmailAddress) -> bool:
     return success
 
 
-def add_email(request: HttpRequest, form) -> None:
+def add_email(request: HttpRequest, form: Any) -> None:
     if app_settings.REAUTHENTICATION_REQUIRED:
         raise_if_reauthentication_required(request)
 

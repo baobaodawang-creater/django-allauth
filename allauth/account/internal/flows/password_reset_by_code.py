@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional, cast
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.http import HttpRequest, HttpResponse
@@ -22,7 +22,10 @@ PASSWORD_RESET_VERIFICATION_SESSION_KEY = (
 
 class PasswordResetVerificationProcess(AbstractCodeVerificationProcess):
     def __init__(
-        self, request: HttpRequest, state, user: AbstractBaseUser | None = None
+        self,
+        request: HttpRequest,
+        state: dict[str, Any],
+        user: AbstractBaseUser | None = None,
     ) -> None:
         self.request = request
         super().__init__(
@@ -72,7 +75,7 @@ class PasswordResetVerificationProcess(AbstractCodeVerificationProcess):
             return
         code = adapter.generate_password_reset_code()
         self.state["code"] = code
-        context = {
+        context: dict[str, Any] = {
             "request": self.request,
             "code": self.code,
         }
@@ -96,4 +99,4 @@ class PasswordResetVerificationProcess(AbstractCodeVerificationProcess):
         if not state:
             return None
         process = PasswordResetVerificationProcess(request, state=state)
-        return process.abort_if_invalid()
+        return cast("Optional[PasswordResetVerificationProcess]", process.abort_if_invalid())

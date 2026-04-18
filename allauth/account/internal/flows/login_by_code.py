@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from typing import Any, Optional, cast
+
 from django.contrib import messages
-from django.http import HttpRequest
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.http import HttpRequest, HttpResponse
 
 from allauth.account import app_settings, signals
 from allauth.account.adapter import get_adapter
@@ -21,7 +24,7 @@ LOGIN_CODE_STATE_KEY = "login_code"
 
 
 class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
-    def __init__(self, stage) -> None:
+    def __init__(self, stage: Any) -> None:
         self.stage = stage
         self.request = stage.request
         super().__init__(
@@ -31,7 +34,7 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
             user=stage.login.user,
         )
 
-    def finish(self, redirect_url: str | None):
+    def finish(self, redirect_url: str | None) -> HttpResponse | None:
         email = self.state.get("email")
         phone = self.state.get("phone")
         user = self.user
@@ -44,9 +47,6 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
         if phone:
             verify_phone_indirectly(self.request, user, phone)
         if self.state["initiated_by_user"]:
-            # Just requesting a login code does is not considered to be a real login,
-            # yet, is needed in order to make the stage machinery work. Now that we've
-            # completed the code, let's start a real login.
             login = Login(
                 user=user,
                 redirect_url=redirect_url,
@@ -54,7 +54,7 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
             )
             return perform_login(self.request, login)
         else:
-            return self.stage.exit()
+            return cast("HttpResponse | None", self.stage.exit())
 
     def record_invalid_attempt(self) -> bool:
         has_attempts_left = super().record_invalid_attempt()
@@ -115,7 +115,7 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
         adapter = get_adapter()
         if self.user:
             code = self.generate_code()
-            context = {
+            context: dict[str, Any] = {
                 "request": self.request,
                 "code": code,
             }
@@ -127,7 +127,7 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
                 send_unknown_account_mail(self.request, email)
         self.add_sent_message({"email": email, "recipient": email})
 
-    def add_sent_message(self, context) -> None:
+    def add_sent_message(self, context: dict[str, Any]) -> None:
         get_adapter().add_message(
             self.request,
             messages.SUCCESS,
@@ -140,10 +140,10 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
         cls,
         *,
         request: HttpRequest,
-        user,
+        user: AbstractBaseUser | None,
         email: str | None = None,
         phone: str | None = None,
-        stage=None,
+        stage: Any = None,
     ) -> LoginCodeVerificationProcess:
         initial_state = cls.initial_state(user=user, email=email, phone=phone)
         initial_state["initiated_by_user"] = stage is None
@@ -160,9 +160,9 @@ class LoginCodeVerificationProcess(AbstractCodeVerificationProcess):
         return process
 
     @classmethod
-    def resume(cls, stage):
+    def resume(cls, stage: Any) -> Optional["LoginCodeVerificationProcess"]:
         process = LoginCodeVerificationProcess(stage=stage)
-        return process.abort_if_invalid()
+        return cast("Optional[LoginCodeVerificationProcess]", process.abort_if_invalid())
 
     @property
     def can_resend(self) -> bool:

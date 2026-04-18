@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional, cast
 
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.http import HttpRequest
 from django.utils.functional import cached_property
 
@@ -20,7 +21,12 @@ EMAIL_VERIFICATION_CODE_SESSION_KEY = "account_email_verification_code"
 
 
 class EmailVerificationProcess(AbstractCodeVerificationProcess):
-    def __init__(self, request: HttpRequest, state: dict, user=None) -> None:
+    def __init__(
+        self,
+        request: HttpRequest,
+        state: dict[str, Any],
+        user: AbstractBaseUser | None = None,
+    ) -> None:
         self.request = request
         super().__init__(
             state=state,
@@ -31,7 +37,8 @@ class EmailVerificationProcess(AbstractCodeVerificationProcess):
 
     @property
     def email(self) -> str:
-        return self.state["email"]
+        email_val: str = self.state["email"]
+        return email_val
 
     def record_invalid_attempt(self) -> bool:
         has_attempts_left = super().record_invalid_attempt()
@@ -97,7 +104,7 @@ class EmailVerificationProcess(AbstractCodeVerificationProcess):
 
     @classmethod
     def initiate(
-        cls, *, request: HttpRequest, user, email: str
+        cls, *, request: HttpRequest, user: AbstractBaseUser | None, email: str
     ) -> "EmailVerificationProcess":
         state = cls.initial_state(user, email)
         process = EmailVerificationProcess(request=request, user=user, state=state)
@@ -114,7 +121,7 @@ class EmailVerificationProcess(AbstractCodeVerificationProcess):
         if not state:
             return None
         process = EmailVerificationProcess(request=request, state=state)
-        return process.abort_if_invalid()
+        return cast("Optional[EmailVerificationProcess]", process.abort_if_invalid())
 
     @property
     def can_change(self) -> bool:

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, cast
 
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.core import exceptions, validators
 from django.http import HttpRequest, HttpResponse
 
@@ -19,7 +20,10 @@ AUTHENTICATION_METHODS_SESSION_KEY = "account_authentication_methods"
 
 
 def record_authentication(
-    request: HttpRequest, user, method: str, **extra_data
+    request: HttpRequest,
+    user: AbstractBaseUser | None,
+    method: str,
+    **extra_data: Any,
 ) -> None:
     """Here we keep a log of all authentication methods used within the current
     session.  Important to note is that having entries here does not imply that
@@ -91,7 +95,7 @@ def perform_login(request: HttpRequest, login: Login) -> HttpResponse:
     adapter = get_adapter()
     hook_kwargs = _get_login_hook_kwargs(login)
     if login.user:
-        response = adapter.pre_login(request, login.user, **hook_kwargs)
+        response = cast("HttpResponse | None", adapter.pre_login(request, login.user, **hook_kwargs))
         if response:
             return response
     return resume_login(request, login)
@@ -102,16 +106,16 @@ def resume_login(request: HttpRequest, login: Login) -> HttpResponse:
 
     adapter = get_adapter()
     ctrl = LoginStageController(request, login)
-    response: HttpResponse
+    response: HttpResponse | None
     try:
-        response = ctrl.handle()
+        response = cast("HttpResponse | None", ctrl.handle())
         if response:
             return response
         user = login.user
         assert user  # nosec
         adapter.login(request, user)
         hook_kwargs = _get_login_hook_kwargs(login)
-        response = adapter.post_login(request, user, **hook_kwargs)
+        response = cast("HttpResponse | None", adapter.post_login(request, user, **hook_kwargs))
         if response:
             return response
     except ImmediateHttpResponse as e:
@@ -120,7 +124,8 @@ def resume_login(request: HttpRequest, login: Login) -> HttpResponse:
 
             if isinstance(e.response, APIResponse):
                 raise e
-        response = e.response
+        response = cast("HttpResponse", e.response)
+    assert response is not None  # nosec
     return response
 
 

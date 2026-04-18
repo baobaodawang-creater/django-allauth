@@ -1159,6 +1159,7 @@ def _login_by_code_urlname() -> str:
 class ConfirmLoginCodeView(NextRedirectMixin, FormView):
     form_class = ConfirmLoginCodeForm
     template_name = f"account/confirm_login_code.{app_settings.TEMPLATE_EXTENSION}"
+    _process: flows.login_by_code.LoginCodeVerificationProcess | None = None
 
     @method_decorator(never_cache)
     def dispatch(
@@ -1172,11 +1173,16 @@ class ConfirmLoginCodeView(NextRedirectMixin, FormView):
             return HttpResponseRedirect(reverse(_login_by_code_urlname()))
         return super().dispatch(request, *args, **kwargs)
 
+    @property
+    def _login_process(self) -> flows.login_by_code.LoginCodeVerificationProcess:
+        assert self._process is not None
+        return self._process
+
     @cached_property
     def _action(self) -> str:
         action = self.request.POST.get("action")
         valid_actions = ["verify"]
-        if self._process.can_resend:
+        if self._login_process.can_resend:
             valid_actions.append("resend")
         if action not in valid_actions:
             action = "verify"
@@ -1192,7 +1198,7 @@ class ConfirmLoginCodeView(NextRedirectMixin, FormView):
         if self._action == "resend":
             pass
         else:
-            kwargs["code"] = self._process.code
+            kwargs["code"] = self._login_process.code
         return kwargs
 
     def form_valid(self, form) -> HttpResponse:
@@ -1202,7 +1208,7 @@ class ConfirmLoginCodeView(NextRedirectMixin, FormView):
 
     def _resend_form_valid(self, form) -> HttpResponse:
         try:
-            self._process.resend()
+            self._login_process.resend()
         except RateLimited:
             adapter = get_adapter()
             adapter.add_message(
@@ -1216,10 +1222,13 @@ class ConfirmLoginCodeView(NextRedirectMixin, FormView):
 
     def _verify_form_valid(self, form) -> HttpResponse:
         redirect_url = self.get_next_url()
-        return self._process.finish(redirect_url)
+        response = self._login_process.finish(redirect_url)
+        if response is None:
+            return HttpResponseRedirect(self.get_next_url() or reverse("account_login"))
+        return response
 
     def form_invalid(self, form) -> HttpResponse:
-        attempts_left = self._process.record_invalid_attempt()
+        attempts_left = self._login_process.record_invalid_attempt()
         if attempts_left:
             return super().form_invalid(form)
         adapter = get_adapter(self.request)
@@ -1231,7 +1240,7 @@ class ConfirmLoginCodeView(NextRedirectMixin, FormView):
         return HttpResponseRedirect(
             reverse(
                 _login_by_code_urlname()
-                if self._process.state["initiated_by_user"]
+                if self._login_process.state["initiated_by_user"]
                 else "account_login"
             )
         )
@@ -1239,11 +1248,11 @@ class ConfirmLoginCodeView(NextRedirectMixin, FormView):
     def get_context_data(self, **kwargs) -> dict:
         ret = super().get_context_data(**kwargs)
         ret.update(get_entrance_context_data(self.request))
-        email = self._process.state.get("email")
-        phone = self._process.state.get("phone")
+        email = self._login_process.state.get("email")
+        phone = self._login_process.state.get("phone")
         ret.update(
             {
-                "can_resend": self._process.can_resend,
+                "can_resend": self._login_process.can_resend,
                 "email": email,
                 "phone": phone,
                 "verify_form": ret["form"],

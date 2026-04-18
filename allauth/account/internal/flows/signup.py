@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from importlib import import_module
+from typing import Any, Type, cast
 
 from django import forms
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -10,6 +11,7 @@ from django.urls import reverse
 
 from allauth.account import app_settings, signals
 from allauth.account.adapter import get_adapter
+from allauth.account.app_settings import EmailVerificationMethod
 from allauth.account.internal.flows.login import perform_login
 from allauth.account.models import Login
 from allauth.core import context
@@ -25,7 +27,7 @@ class DummyCustomSignupForm(forms.Form):
         pass
 
 
-def base_signup_form_class():
+def base_signup_form_class() -> Type[forms.Form]:
     """
     Currently, we inherit from the custom form, if any. This is all
     not very elegant, though it serves a purpose:
@@ -62,7 +64,7 @@ def base_signup_form_class():
             "The custom signup form must offer"
             " a `def signup(self, request, user)` method",
         )
-    return fc_class
+    return cast("Type[forms.Form]", fc_class)
 
 
 def prevent_enumeration(
@@ -93,17 +95,18 @@ def get_signup_url(request: HttpRequest) -> str:
 def complete_signup(
     request: HttpRequest,
     *,
-    user,
-    email_verification=None,
-    redirect_url=None,
-    signal_kwargs=None,
-    by_passkey=False,
+    user: AbstractBaseUser | None,
+    email_verification: EmailVerificationMethod | None = None,
+    redirect_url: str | None = None,
+    signal_kwargs: dict[str, Any] | None = None,
+    by_passkey: bool = False,
 ) -> HttpResponse:
     if signal_kwargs is None:
         signal_kwargs = {}
-    signals.user_signed_up.send(
-        sender=user.__class__, request=request, user=user, **signal_kwargs
-    )
+    if user:
+        signals.user_signed_up.send(
+            sender=user.__class__, request=request, user=user, **signal_kwargs
+        )
     login = Login(
         user=user,
         email_verification=email_verification,
